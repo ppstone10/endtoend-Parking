@@ -11,3 +11,4 @@ runs/
 data_training.npz
 data_closed_loop.npz
 out/
+preview/

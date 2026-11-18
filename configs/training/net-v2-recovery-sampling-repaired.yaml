@@ -1,0 +1,43 @@
+model:
+  name: net-v2
+  config:
+    bev_channels: 5
+    max_horizon: 320
+    dt: 0.2
+    hidden_dim: 128
+    stop_threshold: 0.5
+    target_channel: image
+    height_mode: semantic
+    camera_projection: per_view_v2
+    base_channels: 32
+    attention_heads: 4
+    spatial_encoding: sine_2d
+data:
+  train: ../../runs/verification/recovery-sampling-repair-20261117-v3/train.npz
+  val: ../../runs/verification/surround-target-rebuild-lineage-20261027/val/val.npz
+  batch_size: 2
+training:
+  epochs: 4
+  learning_rate: 0.0001
+  patience: 100
+  min_delta: 0.0
+  device: cpu
+  gradient_clip_norm: 1.0
+  stop_loss_weight: 0.2
+  endpoint_alignment_weight: 0.5
+  endpoint_alignment_tail_points: 8
+  terminal_pose_weight: 1.0
+  terminal_yaw_weight: 10.0
+  collision_loss_weight: 0.0
+  balance_recovery_batches: false
+  seed: 20260827
+  shuffle_train: true
+  balance_stop_loss: false
+  stop_target_mode: cumulative
+  teacher_forcing_start: 0.2
+  teacher_forcing_end: 0.2
+  teacher_forcing_decay_epochs: 1
+  early_stopping_start_epoch: 0
+initialize_from: ../../runs/training/spatial-encoding-ab-20261114/position/last.pt
+output:
+  directory: ../../runs/training/recovery-sampling-ab-20261117/repaired

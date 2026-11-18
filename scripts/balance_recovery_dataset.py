@@ -10,7 +10,7 @@
 
 本脚本在合并端工作：对恢复样本按机动分类，把每一类裁剪到各类数量的最小值，
 再把裁剪后的恢复集与原训练集合并，使最终训练集的机动比例不被恢复集带偏。
-裁剪是确定性的（按 source_dataset_index + rollout_step 排序取前 N），以便复现。
+默认分层采样保护碰撞回溯和每个场景，固定seed保证复现；旧前缀规则仅显式legacy_prefix使用。
 
 用法：
     & 'D:\\conda\\envs\\endtoend-parking\\python.exe' scripts/balance_recovery_dataset.py \
@@ -34,6 +34,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import numpy as np
 
 from dataset import DatasetGenerator
+from dataset.recovery_sampling import select_stratified_recoveries
 
 #: 参与配比平衡的机动类型；其余（若有）一律保留，避免静默丢弃未知类别。
 BALANCED_MANEUVERS = ("forward", "reverse")
@@ -56,7 +57,19 @@ def balance(
     output_path: Path,
     report_path: Path | None,
     repeat_scenes: dict[str, int] | None = None,
+    *,
+    selection: str = "scene_stratified",
+    seed: int = 20261018,
 ) -> dict[str, Any]:
+    if selection not in ("scene_stratified", "legacy_prefix"):
+        raise ValueError("未知恢复选择策略")
+    if output_path.resolve() == archive_path.resolve():
+        raise ValueError("输入和输出不得相同")
+    if report_path is not None and report_path.resolve() == output_path.resolve():
+        raise ValueError("数据输出与报告不得使用同一路径")
+    for destination in (output_path, report_path):
+        if destination is not None and destination.exists():
+            raise FileExistsError(f"拒绝覆盖：{destination}")
     data = DatasetGenerator.load(archive_path)
     metadata = list(data["task_meta"])
     if int(data.get("schema_version", -1)) != 2:
@@ -90,6 +103,9 @@ def balance(
             kept_recovery.extend(indices)
 
     kept = sorted(original_indices + kept_recovery)
+    if selection == "scene_stratified":
+        kept, target = select_stratified_recoveries(metadata, seed=seed)
+        kept_recovery = [i for i in kept if metadata[i].get("recovery")]
     # 场景上采样：只重复**原始**样本，避免把恢复集一起放大而破坏其机动配比。
     repeats = repeat_scenes or {}
     scene_added: dict[str, int] = {}
@@ -102,8 +118,12 @@ def balance(
                 extra.extend([index] * (factor - 1))
                 scene_added[scene] = scene_added.get(scene, 0) + (factor - 1)
         kept = sorted(kept + extra)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = output_path.with_name(output_path.stem + ".partial.npz")
+    if temporary.exists():
+        raise FileExistsError(f"拒绝覆盖未完成产物：{temporary}")
     np.savez_compressed(
-        output_path,
+        temporary,
         schema_version=np.asarray(2, dtype=np.uint16),
         bev_meta=np.asarray(
             DatasetGenerator._encode_metadata(data["bev_meta"], "bev_meta"),
@@ -123,6 +143,7 @@ def balance(
         masks=np.asarray(data["masks"])[kept],
         dt=np.asarray(data["dt"]),
     )
+    temporary.replace(output_path)
 
     def maneuver_counts(indices) -> dict[str, int]:
         return dict(
@@ -133,6 +154,8 @@ def balance(
     after = maneuver_counts(kept)
     report = {
         "schema_version": 1,
+        "selection": selection,
+        "seed": seed,
         "archive": str(archive_path),
         "output": str(output_path),
         "samples_before": len(metadata),
@@ -153,6 +176,12 @@ def balance(
         ),
         "scene_repeat": dict(sorted(repeats.items())),
         "scene_repeat_added": dict(sorted(scene_added.items())),
+        "recovery_groups_before": dict(collections.Counter(
+            f"{metadata[i].get('scene_name')}|{_maneuver(metadata[i])}|{metadata[i]['recovery'].get('trigger')}"
+            for i in recovery_indices)),
+        "recovery_groups_after": dict(collections.Counter(
+            f"{metadata[i].get('scene_name')}|{_maneuver(metadata[i])}|{metadata[i]['recovery'].get('trigger')}"
+            for i in kept_recovery)),
     }
     if report_path is not None:
         report_path.parent.mkdir(parents=True, exist_ok=True)
@@ -167,6 +196,8 @@ def main() -> None:
     parser.add_argument("--archive", required=True, help="含恢复样本的合并归档")
     parser.add_argument("--output", required=True, help="平衡后的训练归档")
     parser.add_argument("--report", default="")
+    parser.add_argument("--selection", choices=("scene_stratified", "legacy_prefix"), default="scene_stratified")
+    parser.add_argument("--seed", type=int, default=20261018)
     parser.add_argument("--repeat-scene", action="append", default=[], metavar="SCENE=N",
                         help="把某场景的**原始**样本重复 N 次（可重复）；用于少数场景重加权")
     args = parser.parse_args()
@@ -184,6 +215,8 @@ def main() -> None:
         output,
         Path(args.report).resolve() if args.report else None,
         repeat_scenes=repeat_scenes,
+        selection=args.selection,
+        seed=args.seed,
     )
     print(
         f"样本 {report['samples_before']} → {report['samples_after']}；"

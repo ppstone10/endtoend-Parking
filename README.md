@@ -2,6 +2,10 @@
 
 从纯 Python 仿真、CARLA 高保真仿真到履带式钻机实物平台逐步迁移的低速自动泊车系统。当前理论车型是以两履带几何中心为旋转/轨迹中心的 6×3 m 居中矩形，允许停车原地转向；外廓、速度、角速度、安全余量和 Hybrid A* 搜索参数均由 JSON 配置。三个阶段共用同一套输入输出接口：原始传感器数据（LiDAR 点云 / Camera 图像）经 Sensor2BEV 转为统一 BEV 表示，端到端网络输出未来轨迹点，MPC 控制器完成轨迹跟踪。
 
+> **待调查 · ISSUE-20261111-01**：[远距任务振荡增幅集中于 S1/S6，原因待确认](docs/issues/ISSUE-20261111-01-distance-oscillation.md)。已登记证据，按用户要求暂缓处理。
+
+> **项目学习档案**：[2026年11月评估与38题复习入口](docs/learning/2026-11-project-interview/README.md)，包含原始作答、追问、参考答案、源码入口和56/100五维评估记录。
+
 ## 环境要求
 
 独立轮式模型、MPC和有限RS专家已通过基础短测及固定22源任务联合校准，默认闭环仍为履带版本；[LT46全2700源验收](docs/reviews/2026-11-04-wheeled-full-coverage-acceptance.md)完整完成但联合仅2446通过，当前留在环节4修复指定机动候选选择及定位有限规划覆盖。新配置为研究假设，尚无轮式训练数据/网络结果；入口见[分环节状态](docs/wheeled_migration_status.md)。短测试由Agent执行，预计小时级任务另行交付运行文件。
@@ -83,6 +87,18 @@ foreach ($split in 'train', 'val', 'test') {
 
 # 旧全量数据已清理；仅保留 7 条 tracked_pivot_v3 真实样本用于历史可视化参考，不得用于训练或当作全量备份
 & 'D:\conda\envs\endtoend-parking\python.exe' scripts/inspect_dataset.py data/task_dataset/visual_reference_archive_v3/reference_samples.npz --output runs/visual-reference-v3-review
+```
+
+纯感知位置编码对照：net-v2新增可选`spatial_encoding: sine_2d`（缺省none），只给注意力key加入固定二维位置，不增加参数。使用image/per_view_v2感知数据及原MPC；预检入口为`scripts/preflight_spatial_encoding.py`，正式训练入口为`scripts/train_spatial_encoding.py`。软件预检不代表泊车收益；CPU长训练与同300原生闭环须按[人工运行计划](docs/long_tasks/LT-20261114-spatial-encoding-ab.md)执行，不直接运行旧geometry配置。
+
+位置编码候选的有界碰撞归因入口为`scripts/diagnose_spatial_collisions.py`，约束见[诊断规范](spec/spatial_collision_diagnosis.md)。例如在上述conda环境运行`python scripts/diagnose_spatial_collisions.py --output runs/verification/spatial-collision-local-check --indices 292 296 --seeds 0 --seconds 180`，比较原生、仅首点锚定、仅采样数和仅角速度惩罚四臂；输出目录必须不存在。入口校验冻结代码/数据/权重、复现原生终态，真值几何仅事后审计，不启动训练或改变默认部署。诊断集上的收益不代表独立测试或正式300任务成绩。
+
+恢复数据平衡默认使用分层选样，保护碰撞回溯和场景覆盖；旧“按源索引取前N”仅在`balance_recovery_dataset.py --selection legacy_prefix`时复现。已有数据不会自动改变，输出/报告存在时拒绝覆盖。当前感知修复入口为`scripts/rebuild_recovery_coverage.py`，保留原标签，只重建新选入来源的感知；[行为及兼容边界](spec/recovery_sampling.md)。配对续训已完成，各4轮/5836更新；47任务定向筛查未显示修复组净收益，模型未晋升、不自动扩大同配方。历史入口与证据见[LT-20261117运行记录](docs/long_tasks/LT-20261117-recovery-sampling-ab.md)，不能把恢复覆盖修复视为已降低碰撞率。
+
+参考时间对齐的独立对照入口为`python -m experiments.future_reference_study`：仅把MPC窗口移至下一控制采样，不改变网络、感知、求解器或默认工厂。要求完整原生raw-last/stop0.5基线，记录输入/源码SHA、全部成功得失与分场景；输出目录须不存在，超时不自动续跑。单seed至多300任务、多seed至多60任务，硬预算至多1500秒；扩展门槛与结果边界见[参考时间规范](spec/mpc_reference_time.md)。例如在项目根目录的指定conda环境运行：
+
+```powershell
+& 'D:\conda\envs\endtoend-parking\python.exe' -m experiments.future_reference_study --baseline runs/verification/spatial-encoding-closed-loop-full-20261117/position.json --output runs/verification/future-reference-local-check --indices 292 296 --seeds 0 --seconds 180
 ```
 
 ```powershell

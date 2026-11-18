@@ -11,6 +11,7 @@ from interfaces import BEVTensor, GoalPose, Trajectory, VehicleState
 from interfaces.bev import CAMERA_PROJECTION_LEGACY, assert_camera_projection_matches
 
 from .prediction import TrajectoryPrediction
+from .spatial_encoding import bev_sine_position_encoding
 
 
 class _ConditionedGRUDecoder(nn.Module):
@@ -207,10 +208,16 @@ class MineParkingNetV2(_VariableTrajectoryMixin, nn.Module):
         target_channel: str = "image",
         height_mode: str = "installation",
         camera_projection: str = CAMERA_PROJECTION_LEGACY,
+        spatial_encoding: str = "none",
     ) -> None:
         super().__init__()
         if hidden_dim % attention_heads != 0:
             raise ValueError("hidden_dim 必须能被 attention_heads 整除")
+        if spatial_encoding not in {"none", "sine_2d"}:
+            raise ValueError("spatial_encoding 必须为 none 或 sine_2d")
+        if spatial_encoding == "sine_2d" and hidden_dim % 4:
+            raise ValueError("sine_2d 要求 hidden_dim 为4的倍数")
+        self.spatial_encoding = spatial_encoding
         if not 0.0 < stop_threshold < 1.0:
             raise ValueError("stop_threshold 必须在 (0,1) 内")
         if target_channel not in {"image", "geometry"}:
@@ -257,7 +264,14 @@ class MineParkingNetV2(_VariableTrajectoryMixin, nn.Module):
         fused1 = self.fuse1(torch.cat([up1, skip1], dim=1))
         tokens = self.token_projection(fused1).flatten(2).transpose(1, 2)
         query = self.condition_query(torch.cat([goal, state], dim=1)).unsqueeze(1)
-        attended, _ = self.cross_attention(query, tokens, tokens, need_weights=False)
+        keys = tokens
+        if self.spatial_encoding == "sine_2d":
+            position = bev_sine_position_encoding(
+                fused1.shape[-2], fused1.shape[-1], tokens.shape[-1],
+                device=tokens.device, dtype=tokens.dtype,
+            )
+            keys = tokens + position
+        attended, _ = self.cross_attention(query, keys, tokens, need_weights=False)
         return self.context_norm(attended.squeeze(1) + query.squeeze(1))
 
     def forward_with_stop(
