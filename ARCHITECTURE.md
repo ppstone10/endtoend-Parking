@@ -28,6 +28,9 @@
 | 参考进度与首秒输出试验 | `experiments/reference_progress.py`、`reference_progress_study.py`、`kinematic_prefix_probe.py` | 前两者在冻结时间对齐基线上对照发出时刻清零和固定时钟推进。首秒试验在冻结感知特征上比较位姿输出与有界速度积分，按父任务隔离新头拟合/留出。只通过仿真实验入口运行，契约见`spec/reference_progress.md` |
 | 整段差速输出短测 | `experiments/kinematic_trajectory.py`、`kinematic_trajectory_fit.py`、`kinematic_trajectory_study.py` | 分别拥有可微有界动作读出与两半步积分、冻结编码器的等剂量解码器更新和原生停止核验、固定25任务闭环。积分读出仅由短测入口安装，输出的检查点保存底层网络张量，默认加载方式仍返回原生位姿。见`spec/kinematic_trajectory_short.md` |
 | 感知候选与学习选轨 | `experiments/candidate_portfolio_*.py`、`reflected_prediction*.py`、`portfolio_risk_*.py`、`portfolio_selection*.py` | 从同一观察和控制器快照分叉，离线采集各网络候选的MPC近期扫掠结果，按训练父任务隔离拟合风险。仿真选轨输入为实际BEV、原状态、已知目标和私有MPC预演。按任务原子提交和摘要校验，用相同计划恢复。实验资格见`spec/candidate_portfolio.md` |
+| 当前感知触发的CEM扩展试验 | `experiments/portfolio_mpc_retry.py` | 同一BEV提供局部占据，与原MPC位姿、参考和热启动一起进入显式实验控制器。真实执行和私有预演共用该策略，额外搜索消费原随机状态的副本，闭环评分独立使用仿真环境。验收见`spec/portfolio_mpc_retry.md` |
+| 感知重试的窗口和预演对照 | `experiments/portfolio_mpc_handoff*.py`、`experiments/portfolio_mpc_debounce.py` | 在同一感知重试方案上分别验证后段余量、私有名义预演和弱信号的跨控制步确认。实际控制和风险评分的预演通过显式实验工厂区分，单位提交和身份核验沿用既有闭环入口。验收见 `spec/portfolio_mpc_retry.md` |
+| 多轮候选收益对照 | `experiments/portfolio_continuation*.py` | 回放快照保留本帧BEV、传感器随机流和MPC热启动，只替换首轮参考，再用原策略重新感知并滚动。离线生成三轮结果和完整后缀证据。显式选轨实验只用当前可计算特征估计换轨收益和接触风险。验收见 `spec/portfolio_continuation.md` |
 | 恢复选样与当前感知重建 | `dataset/recovery_sampling.py`、`scripts/balance_recovery_dataset.py`、`rebuild_recovery_coverage.py` | 选样层保护碰撞回溯/场景并维持机动预算，默认分层、显式legacy_prefix保留旧规则；CLI拒绝覆盖。重建层通过source_task_id/source_dataset_index绑定原父任务复原场景，恢复difficulty.maneuver保留标签语义；同来源image BEV逐值复用，新选入状态重新感知并审查原标签。独立续训入口冻结输入/代码并输出批次进度，不改变网络结构、MPC或默认模型 |
 | 训练体系 | `training/` | 安全 YAML 配置解析并相对配置文件定位数据/输出；支持只初始化模型权重或严格断点恢复；`Trainer` 拥有确定性 shuffle、可选恢复三池采样、累计停止监督、连续净空完整车体扫掠损失、课程感知 early stopping 和逐 epoch 自由滚动/安全诊断；runner 从 schema v2 解析车辆/BEV 安全几何，并在 best 上用 val 校准停止阈值 |
 | 轨迹控制器 | `controller/` | MPC 轨迹跟踪：CEM 交叉熵求解 + 差分驱动模型预测，输出 `[v_cmd, omega_cmd]` |
