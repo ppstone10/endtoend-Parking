@@ -6,7 +6,21 @@
 
 > **项目学习档案**：[2026年11月评估与38题复习入口](docs/learning/2026-11-project-interview/README.md)，包含原始作答、追问、参考答案、源码入口和56/100五维评估记录。
 
+> **神经规划双线安排**：A旧多网络继续作为研究主线；B共享多头加原选轨保留压缩探索，当前权重尚不采用；C当前内部评分路线暂停。上一轮三臂2790完整泊车及2790重放的结论保留：历史300任务A/B/C到达283/262/223、碰撞17/38/77，新布局各630回合到达575/538/436、碰撞54/92/194。A仅总体达标，新S4/S6/S8仍有安全缺口；参数/P99收益不等于完整平均提速。默认模型未替换。[双线执行及停车完成入口](docs/reviews/2026-11-24-neural-ab-tracks.md)；[原收益报告](docs/reviews/2026-11-23-shared-planner-benefit.md)；[消融基线](docs/reviews/2026-11-22-shared-neural-ablation.md)。旧评分晋级仍未通过，已消费布局不得再次冒充未调参验收。
+
+> **多阶段探索状态**：动态响应、换轨/参考保持和B小银行风险校准的159单元/159完整重放已审核；原T5标签不代表已验证动态避障，新两例可观测事件仍碰撞，见[多阶段记录](docs/reviews/2026-11-24-neural-multistage-exploration.md)。静态B扩展银行已完成40父任务、160查询、795测量及795完整重放；近端覆盖通过、10父任务有原生候选恢复分支，见[扩展银行验收](docs/reviews/2026-11-24-shared-selection-expanded-bank.md)。
+>
+> **评分训练结论**：冻结轨迹的四组评分训练已完成，拟合预选full的内部留出成功/碰撞分支由24/8退至23/9，拒绝；拟合域4折与固定配对损失也未达到无新增碰撞要求。未启动正常新策略闭环或300回合、未更新轨迹模型或采用B，当前仍无新性能突破，见[评分训练与诊断](docs/reviews/2026-11-24-shared-rolling-score.md)。
+
 ## 环境要求
+
+双线短测入口为`scripts/run_neural_ab_scheduler.ps1`：A完整驾驶加停车完成与B后续时刻分支诊断使用两个独立进程，全部独立审计并退出后再运行唯一计时进程。并发时延不参与效率比较，独占只保证本调度器的worker不重叠；指定conda/CPU单线程，预检180秒、正式1500秒总预算，STOP/异常停止，不自动扩预算。`-PrecheckOnly`不启动作业，`-Preflight`运行小预检；重跑必须通过`-Output`指定新目录，禁止覆盖已有产物。研究入口不接默认模型，见[双进程执行及计时记录](docs/reviews/2026-11-24-neural-ab-scheduled.md)与`spec/neural_ab_scheduling.md`。
+
+多阶段探索入口为`scripts/run_neural_exploration.ps1`，累计2400秒、阶段失败与扩展均继承活动账本；时延仅监控。扩展银行入口`scripts/run_shared_selection_expanded.ps1`分prepare/preflight/collect，默认只准备；现有正式目录已完成，不要重复prepare或collect。复核可用指定conda Python运行`-m scripts.review_shared_selection_expanded`，只校验和汇总既有产物。新collect为小时级，须另按具体计划授权/执行，不自动训练。缓存schema为shared-selection-rolling-bank-v2，实际BEV、唯一编码和原生四头/停止与真实执行标签共同保存。
+
+滚动评分入口为`scripts/run_rolling_score_study.ps1`，新实验需显式指定未存在的`-Output`；累计2400秒包含预检、四对照和门禁通过后的正常闭环，预估达到小时级即停止交付计划，不自动扩大预算。当前`shared-rolling-score-v2-20261124`已完成并拒绝，无需重跑；指定conda Python运行`-m scripts.review_rolling_score_study`可复核产物。后续`rolling_score_diagnosis`和`rolling_pair_score_study`只在拟合域开发诊断、继承账本，不重选失败留出候选或自动采用模型。
+
+候选序列评分研究入口为`scripts/run_candidate_sequence_study.ps1`；任务覆盖增长入口`scripts/run_candidate_score_growth.ps1`按prepare/preflight/run分阶段，[80任务流程](docs/long_tasks/LT-20261125-candidate-score-growth.md)已完成、质量未晋级，不重复启动已有目录。评分使用同次BEV、共享context与原样NN轨迹，轨迹权重冻结、无A*；[研究记录](docs/reviews/2026-11-25-candidate-score-exploration.md)区分分支筛查与完整闭环。概率/融合/目标航向短对照均未晋级；[多未来软标签流程](docs/long_tasks/LT-20261125-robust-future-labels.md)已授权执行结束，570新增测量/完整重放通过，soft原协议CV90/38弱于原B92/36，条件12闭环未触发。入口`scripts/run_robust_candidate_labels.ps1`默认仅prepare、run须针对新作业明确授权；既有目录不可重启。不得据训练拟合成绩采用模型或重选已失败留出候选。
 
 独立轮式模型、MPC和有限RS专家已通过基础短测及固定22源任务联合校准，默认闭环仍为履带版本；[LT46全2700源验收](docs/reviews/2026-11-04-wheeled-full-coverage-acceptance.md)完整完成但联合仅2446通过，当前留在环节4修复指定机动候选选择及定位有限规划覆盖。新配置为研究假设，尚无轮式训练数据/网络结果；入口见[分环节状态](docs/wheeled_migration_status.md)。短测试由Agent执行，预计小时级任务另行交付运行文件。
 
@@ -22,6 +36,8 @@ pip install numpy
 pip install torch --index-url https://download.pytorch.org/whl/cpu
 pip install -r requirements-training.txt
 ```
+
+Windows 可使用工作区独立 CUDA wheel 做共享网络的 CPU/CUDA 训练与推理短对照。固定尺寸的单帧推理另提供 CUDA Graph 选项。复现命令、设备报告和 CARLA 第二步的启动条件见 [CUDA 预检与 CARLA 第二步](docs/long_tasks/LT-20261123-cuda-carla-stage2.md)。
 
 ## 快速开始
 
@@ -151,6 +167,22 @@ python scripts/run_closed_loop.py --source network --data data/task_dataset/trac
 python scripts/run_closed_loop.py --source network --data data/task_dataset/tracked_pivot_v7_3000/val.npz --model runs/training/v9-safety-v1/net-v1/deployment.pt --samples 34 --safety-mode expert_fallback --output runs/closed-loop/v9-safety-v1/net-v1/val-shield/report.json
 ```
 
+### A 主线闭环实验图窗
+
+从项目根目录运行。图窗在本次 S4 闭环实验中逐步更新世界轨迹、车辆状态和网络输入 BEV，结束后保留终态。关窗退出。使用新输出目录保存本次实验的 `experiment.png`、`episode.npz` 和 `result.json`。
+
+```powershell
+& 'D:\conda\envs\endtoend-parking\python.exe' -B scripts/live_parking_experiment.py --output runs/verification/live-s4-local
+```
+
+`--task-type` 支持 `T1`、`T2` 和 `T3`，默认 `T1`。下面的远距实例从约 24 米处开始，实际行驶约 31 米。图中的紫色段表示倒车。
+
+```powershell
+& 'D:\conda\envs\endtoend-parking\python.exe' -B scripts/live_parking_experiment.py --task-type T3 --sample-index 270009 --output runs/verification/live-s4-t3-local
+```
+
+加 `--headless` 可以在无图形界面时运行同一实验并导出结果图。图窗包含显示节奏控制，计时不用于计算性能评测。行为边界见 [图窗规范](spec/live_parking_experiment.md)。
+
 对已完成的无干预 E5 报告，可回放失败并保存真实初态、MPC 实际参考窗口、控制命令、网络参考、起始/末次 BEV 和碰撞前后状态。诊断不改变原算法，会检查回放结果是否匹配基线；输出目录须尚无最终诊断报告。
 
 ```powershell
@@ -273,6 +305,10 @@ LT20只读复核入口为`scripts/audit_s8_start_reference_search.py --source <�
 新增可显式启用的完整闭环模式`strict_footprint`（`scripts/run_validation_experiment.py --experiment E5 --safety-mode strict_footprint`，仍须传同版本数据与模型）：完整参考/已有专家回退、MPC选中H10及纯终端朝向接管共享VehicleConfig规划余量，当前0.2m。新执行器/引擎在无安全动作时明确safety_stop，不把停车算到达；none默认与原生对照保留。它依赖仿真完整几何，不能算纯网络或感知安全收益。[最终九例复核](runs/verification/strict-footprint-review-20261028/review.md)：同模型原生2到达/5碰撞，新模式8到达/0碰撞/0余量；原六个成功任务抽查全保持，S8#292仍振荡。2325实际步/237发出参考/完整H10/16终端证书独立审计通过，83相关测试通过；短检本身不提供完整300、原205保持或五模块绝对质量资格。[LT32正式配对](docs/long_tasks/LT-20261028-32-strict-footprint-runtime-validation.md)已完成并[独立复核](runs/verification/lt32-independent-review-20261028/review.md)：原生93/300到达、157碰撞；严格模式287/300到达（95.67%）、0碰撞/0余量，但历史205成功丢7条、同模型原生成功丢3条，联合候选门槛失败。600回合/1204产物及严格86431实际步/8760参考/724终端证书独立一致；收益依赖GT/专家回退，不晋升默认或五模块资格。后续优先修复参考替换与跨周期进度回归，近端支撑/S8推进分别处理。
 
 参考准入现有显式`safe_prefix`模式（E5使用`--safety-mode safe_prefix`，同样必须传原模型/数据），保留从当前状态连续可行、时长足够的原样网络前缀，并在近端检查原位置/航向联合目标支撑；控制器、0.2m余量、原车位容差、权重/停止阈值不变。[固定24例复核](runs/verification/safe-prefix-review-20261028/review.md)由LT32的11成功提升至19，恢复全部7条历史回退，抽查11个LT32成功全保持；8241实际步/833参考/全部H10/26终端证书零安全违规，94项相关测试通过。仍有183/186/207/292/296失败，不能外推全300或升级。[LT33全量保持](docs/long_tasks/LT-20261028-33-safe-prefix-full-preservation.md)已完成并[独立复核](runs/verification/lt33-independent-review-20261028/review.md)：273/300到达、0碰撞/0安全违规，相对LT32恢复8却丢22，净少14；native93全保持，历史205仅保持194，联合候选失败。89187实际步/9031参考/全部H10/629证书独立一致；22个新回退首次参考分歧均是同状态在远端采用安全前缀，证明几何及时长不足以保证推进与恢复，不升级。默认none与strict_footprint原定义保留；此策略仍为GT/专家辅助，生产/五模块资格未授予。
+
+### 实测点云与图像融合研究
+
+`scripts/study_mine_sensor_fusion.py` 接收已配对的实测单帧，导出投影叠加图、融合 BEV、张量和几何诊断指标。数据格式、KITTI 对照复现和露天矿区评估设计见[矿区点云与图像融合研究](docs/reviews/2026-11-25-mine-sensor-fusion.md)。
 
 ## 目录结构
 
